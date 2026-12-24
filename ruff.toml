@@ -1,0 +1,5 @@
+line-length = 120
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+# The network test runs programs that it is given.
+ignore = ["S101", "S603", "S607"]

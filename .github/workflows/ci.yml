@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: >
+          sudo apt-get update && sudo apt-get install -y
+          clang-format-18 clang-tidy-18 cppcheck libgtest-dev shellcheck yamllint
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DWOL_BUILD_TESTS=ON
+      - run: tools/lint.sh build
+
+  # The network test makes interfaces of its own, so the tests run as root.
+  build:
+    name: ${{ matrix.compiler }} ${{ matrix.type }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++-13, clang++-18]
+        type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: sudo apt-get update && sudo apt-get install -y libgtest-dev
+      - run: >
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.type }}
+          -DWOL_BUILD_TESTS=ON -DWOL_WERROR=ON
+      - run: cmake --build build -j "$(nproc)"
+      - run: sudo ctest --test-dir build --output-on-failure
+      - name: Install and run
+        run: sudo cmake --install build && /usr/local/bin/wol --version
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: sudo apt-get update && sudo apt-get install -y libgtest-dev
+      - run: >
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_BUILD_TYPE=Debug
+          -DWOL_BUILD_TESTS=ON -DWOL_SANITIZE=ON
+      - run: cmake --build build -j "$(nproc)"
+      - run: sudo ctest --test-dir build --output-on-failure
+
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: sudo apt-get update && sudo apt-get install -y libgtest-dev
+      - run: >
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_BUILD_TYPE=Debug
+          -DWOL_BUILD_TESTS=ON -DWOL_COVERAGE=ON
+      - run: cmake --build build -j "$(nproc)"
+      - run: sudo ctest --test-dir build --output-on-failure
+      # Not counted: exception paths that the compiler adds, and lines that hold only a brace.
+      - run: >
+          pipx run gcovr==8.9 --root . --filter include/ --filter src/ --gcov-executable gcov-13
+          --exclude-throw-branches --exclude-noncode-lines --merge-lines --print-summary
+          --fail-under-line 100 --fail-under-branch 99 build
+
+  # One name to require before a merge, whatever jobs there are.
+  ci-ok:
+    if: always()
+    needs: [lint, build, sanitizers, coverage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = false
