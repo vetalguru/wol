@@ -1,53 +1,39 @@
 #ifndef WOLSOCKET_H
 #define WOLSOCKET_H
 
-#include <stdexcept>
-#include <sys/socket.h>
-#include <unistd.h>
+#include <cstdint>
+#include <netinet/in.h>
+#include <optional>
+#include <string>
+#include <vector>
 
+// Owns a file descriptor of a socket.
 class Socket {
 public:
-    static constexpr int SOCKET_ERROR = -1;
-
-    explicit Socket(int aDomain, int aType, int aProtocol) {
-        m_fd = ::socket(aDomain, aType, aProtocol);
-        if (m_fd == SOCKET_ERROR) {
-            throw std::runtime_error("socket creation failed");
-        }
-    }
-
-    Socket(Socket&& aOther) noexcept
-        : m_fd(aOther.m_fd) {
-        aOther.m_fd = SOCKET_ERROR;
-    }
-
-    ~Socket() {
-        closeSocket(m_fd);
-    }
-
-    int get() const { return m_fd; }
-
-    Socket& operator = (Socket&& aOther) noexcept {
-        if (this != &aOther) {
-            closeSocket(m_fd);
-            m_fd = std::move(aOther.m_fd);
-            aOther.m_fd = SOCKET_ERROR;
-        }
-        return *this;
-    }
+    Socket(int aDomain, int aType, int aProtocol);
+    ~Socket();
 
     Socket(const Socket&) = delete;
+    Socket(Socket&&) = delete;
     Socket& operator=(const Socket&) = delete;
+    Socket& operator=(Socket&&) = delete;
+
+    [[nodiscard]] int get() const { return m_fd; }
 
 private:
-    void closeSocket(int& aFd) {
-        if (aFd != SOCKET_ERROR) {
-            ::close(aFd);
-            aFd = SOCKET_ERROR;
-        }
-    }
-
-    int m_fd = SOCKET_ERROR;
+    int m_fd;
 };
 
-#endif  // WOLSOCKET_H
+// A UDP socket that may send broadcasts. Every failure is a std::system_error with the reason.
+class WolSocket {
+public:
+    // With an interface, packets leave through it whatever the routes say.
+    explicit WolSocket(const std::optional<std::string>& interface);
+
+    void send(const std::vector<uint8_t>& packet, in_addr address, uint16_t port) const;
+
+private:
+    Socket m_socket;
+};
+
+#endif // WOLSOCKET_H

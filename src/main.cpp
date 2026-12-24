@@ -1,7 +1,7 @@
+#include <iostream>
+
 #include "wolapplication.h"
 
-int main(int argc, char* argv[])
-{
-    WolApplication app(argc, argv);
-    return app.run();
+int main(int argc, char** argv) {
+    return WolApplication(std::cout, std::cerr).run(argc, argv);
 }

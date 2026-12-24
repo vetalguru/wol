@@ -1,49 +1,22 @@
 #ifndef WOLAPPLICATION_H
 #define WOLAPPLICATION_H
 
-#include <array>
-#include <cstdint>
-#include <string>
+#include <iosfwd>
 
-class WolApplication
-{
-    public:
-        WolApplication(int argc, const char* const argv[]);
-        ~WolApplication() = default;
+class WolApplication {
+public:
+    static constexpr int kExitOk = 0;
+    static constexpr int kExitSendFailed = 1;
+    static constexpr int kExitUsage = 2;
 
-        int run() noexcept;
+    WolApplication(std::ostream& out, std::ostream& err) : m_out(out), m_err(err) {}
 
-        WolApplication(const WolApplication&) = delete;
-        WolApplication(WolApplication&&) = delete;
+    // Returns the exit code of the program. The order of argv may change: options move to the front.
+    int run(int argc, char** argv) const;
 
-        WolApplication& operator = (const WolApplication&) = delete;
-        WolApplication& operator = (WolApplication&&) = delete;
-
-    private:
-        static constexpr size_t kMacStrLength = 17;
-        static constexpr size_t kMacBytesLength = 6;
-        static constexpr size_t kMacMagicPackageLength = 102;
-        static constexpr uint16_t kDefaultWolPort = 9;
-
-        using mac_t = std::array<uint8_t, kMacBytesLength>;
-        using magic_t = std::array<uint8_t, kMacMagicPackageLength>;
-
-        bool parseParams(int argc, const char* const argv[]) noexcept;
-        bool strToMac(const std::string& macStr, mac_t& mac) noexcept;
-        magic_t genMagicPackage(const mac_t& mac) noexcept;
-        bool sendMagicPackage(const mac_t& mac,
-                              const magic_t& magicPackage,
-                              const uint16_t port = kDefaultWolPort) noexcept;
-
-        bool isMacStrValid(const std::string& macStr) noexcept;
-        bool isDelimiter(char c) const noexcept;
-
-        void printHelpMessage() const noexcept;
-
-    private:
-        std::string m_macStr;
-
-        bool m_isParamsValid{false};
+private:
+    std::ostream& m_out;
+    std::ostream& m_err;
 };
 
 #endif // WOLAPPLICATION_H
