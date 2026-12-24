@@ -1,0 +1,3 @@
+# A failed assumption in a test should end the test, which an exception does.
+InheritParentConfig: true
+Checks: '-bugprone-unchecked-optional-access,-cert-err58-cpp,-readability-redundant-member-init'
